@@ -4,6 +4,8 @@
 
 ![Build Board on a desktop: a project bar with its steps, commits and streak on top, the 3D pet beside the board, the chest at the bottom](screenshot.png)
 
+![Build Board live: the crew list up top, each project's step progress below, updating on its own](demo.gif)
+
 ## Why
 
 If you build with Claude Code, you already have PLAN.md files with ticked and unticked steps. Build Board reads them every 30 seconds and draws one bar per project, with today's commits, your streak, and what's next. Glance at the desktop instead of asking Claude "where was I" at the start of every chat. That's tokens you keep.
