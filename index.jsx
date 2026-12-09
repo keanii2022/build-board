@@ -7,8 +7,8 @@
 // │  via board.py. Run `python3 board.py` here to see the raw data.           │
 // │                                                                           │
 // │  Hover a project to see its steps. Click it: new Claude Code session.     │
-// │  Click the title: your GitHub. Drag the header to move it, the corner     │
-// │  grip to resize it.                                                       │
+// │  Click the title: your GitHub. Drag the header to move it, any edge or    │
+// │  corner to resize it.                                                     │
 // ╰──────────────────────────────────────────────────────────────────────────╯
 
 import { run, React } from "uebersicht";
@@ -19,8 +19,8 @@ const SETTINGS = {
   position: { top: 48, right: 28 },
   width: 340,
   height: 0,                   // 0 = as tall as its content. Any number = fixed height, the list scrolls inside.
-                               // On the desktop: drag the right edge (width), the bottom edge (height) or the
-                               // corner grip (both). Double-click the grip to reset. Remembered like the position.
+                               // On the desktop: drag any edge or corner, up to the whole screen. The left and top
+                               // edges move the board too. Double-click a bottom grip to reset. Remembered like the position.
   scale: 1,                    // text size. Hold ⌥ and scroll over the widget to change it.
   draggable: true,             // grab the header and drop it anywhere. It remembers the spot
   projectsDir: "~/Projects",   // every folder in here is a project (with or without a plan or commits)
@@ -537,7 +537,7 @@ function applySize(bb) {
   // The list scrolls inside instead of running off the bottom (same as a fixed height).
   const wrap = wrapperOf(bb);
   const top = wrap ? Math.max(0, wrap.getBoundingClientRect().top) : 0;
-  const cap = Math.floor((window.innerHeight - top - 16) / z);
+  const cap = Math.floor((window.innerHeight - top) / z);
   bb.style.maxHeight = cap > 100 ? cap + "px" : "";
   bb.classList.add("bb-fixed");
   if (wrap) wrap.style.width = Math.round(w * z) + "px";
@@ -555,8 +555,11 @@ function pinTopLeft(wrap) {   // switch from "28px from the right" to a fixed to
   applyPos(wrap, p0); savePos(p0);
 }
 function clampScale(z) { return Math.round(Math.min(2, Math.max(0.6, z)) * 100) / 100; }
-function clampW(w) { return Math.round(Math.min(720, Math.max(240, w))); }
-function clampH(h) { return Math.round(Math.min(window.innerHeight, Math.max(150, h))); }
+// Smallest still readable: a short name, its bar and the percent; the title bar and a row or two.
+const MIN_W = 200, MIN_H = 120;
+// `most` is the room the screen leaves past the edge being dragged, in unzoomed pixels.
+function clampW(w, most) { return Math.round(Math.max(MIN_W, Math.min(most, w))); }
+function clampH(h, most) { return Math.round(Math.max(MIN_H, Math.min(most, h))); }
 function trackMouse(wrap, onMove) {
   memory.dragging = true; wrap.classList.add("bb-dragging"); hideFly();
   const up = () => {
@@ -565,22 +568,21 @@ function trackMouse(wrap, onMove) {
   };
   document.addEventListener("mousemove", onMove); document.addEventListener("mouseup", up);
 }
-function startResize(e, axis) {       // axis: "w", "h", "wh" (right side) or "l", "lh" (left side)
+function startResize(e, edge) {       // edge: the sides that move, "n" "s" "e" "w" or a corner like "se"; the opposite sides stay put
   if (e.button !== 0) return;
   const bb = e.currentTarget.closest(".bb"), wrap = wrapperOf(bb);
   if (!wrap) return;
   pinTopLeft(wrap);
   const sx = e.clientX, sy = e.clientY, z = loadScale(), w0 = loadWidth(), h0 = loadHeight() || bb.offsetHeight;
   const p0 = loadPos() || { left: wrap.getBoundingClientRect().left, top: wrap.getBoundingClientRect().top };
+  const right = p0.left + w0 * z, bottom = p0.top + h0 * z;
   trackMouse(wrap, (ev) => {
-    if (axis.includes("w")) saveWidth(clampW(w0 + (ev.clientX - sx) / z));
-    if (axis.includes("l")) {           // left side: the right edge stays put, the box grows leftwards
-      const w = clampW(w0 - (ev.clientX - sx) / z);
-      saveWidth(w);
-      const p = { left: Math.round(p0.left + (w0 - w) * z), top: p0.top };
-      applyPos(wrap, p); savePos(p);
-    }
-    if (axis.includes("h")) saveHeight(clampH(h0 + (ev.clientY - sy) / z));
+    const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z, p = { left: p0.left, top: p0.top };
+    if (edge.includes("e")) saveWidth(clampW(w0 + dx, (window.innerWidth - p0.left) / z));
+    if (edge.includes("w")) { const w = clampW(w0 - dx, right / z); saveWidth(w); p.left = Math.round(right - w * z); }
+    if (edge.includes("s")) saveHeight(clampH(h0 + dy, (window.innerHeight - p0.top) / z));
+    if (edge.includes("n")) { const h = clampH(h0 - dy, bottom / z); saveHeight(h); p.top = Math.round(bottom - h * z); }
+    if (edge.includes("w") || edge.includes("n")) { applyPos(wrap, p); savePos(p); }
     applySize(bb);
   });
   e.preventDefault(); e.stopPropagation();
@@ -808,6 +810,11 @@ function styles() {
     .bb-edge.l { right: auto; left: -3px; }
     .bb-edge:hover, .bb-edge-b:hover { background: rgba(120,170,255,0.35); border-radius: 4px; }
     .bb-edge-b { position: absolute; left: ${R}px; right: ${R}px; bottom: -3px; height: 7px; cursor: ns-resize; z-index: 6; }
+    .bb-edge-b.t { bottom: auto; top: -3px; }
+    /* Top corners are bare hit spots, kept small so they never cover the title bar's buttons. */
+    .bb-corner { position: absolute; top: -3px; width: 10px; height: 10px; z-index: 6; }
+    .bb-corner.l { left: -3px; cursor: nwse-resize; }
+    .bb-corner.r { right: -3px; cursor: nesw-resize; }
 
     .bb-lock { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; border-radius: ${R}px; cursor: default;
       background: var(--lock-bg); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
@@ -1266,11 +1273,14 @@ function renderBoard({ output, error }) {
         </div>
       ) : null}
       <LockPad />
-      <span className="bb-edge" onMouseDown={(e) => startResize(e, "w")} title="drag for width" />
-      <span className="bb-edge l" onMouseDown={(e) => startResize(e, "l")} title="drag for width" />
-      <span className="bb-grip l" onMouseDown={(e) => startResize(e, "lh")} onDoubleClick={resetSize} title="drag to resize · double-click to reset" />
-      <span className="bb-edge-b" onMouseDown={(e) => startResize(e, "h")} title="drag for height" />
-      <span className="bb-grip" onMouseDown={(e) => startResize(e, "wh")} onDoubleClick={resetSize} title="drag to resize · double-click to reset" />
+      <span className="bb-edge" onMouseDown={(e) => startResize(e, "e")} title="drag for width" />
+      <span className="bb-edge l" onMouseDown={(e) => startResize(e, "w")} title="drag for width" />
+      <span className="bb-edge-b t" onMouseDown={(e) => startResize(e, "n")} title="drag for height" />
+      <span className="bb-edge-b" onMouseDown={(e) => startResize(e, "s")} title="drag for height" />
+      <span className="bb-corner l" onMouseDown={(e) => startResize(e, "nw")} title="drag to resize" />
+      <span className="bb-corner r" onMouseDown={(e) => startResize(e, "ne")} title="drag to resize" />
+      <span className="bb-grip l" onMouseDown={(e) => startResize(e, "sw")} onDoubleClick={resetSize} title="drag to resize · double-click to reset" />
+      <span className="bb-grip" onMouseDown={(e) => startResize(e, "se")} onDoubleClick={resetSize} title="drag to resize · double-click to reset" />
     </div>
   );
 }
